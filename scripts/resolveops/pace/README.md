@@ -38,12 +38,35 @@ tail -f resolveops-eval-<作业号>.log   # 查看进度
 只跑一部分或改次数：
 
 ```bash
-sbatch --export=ALL,ROPS_STEPS=dev,t0,ROPS_TRIALS=3 scripts/resolveops/pace/eval.sbatch
+ROPS_STEPS=dev,t0 ROPS_TRIALS=3 sbatch scripts/resolveops/pace/eval.sbatch
 ```
+
+变量写在 `sbatch` 前面即可，作业会继承提交时的环境。不要写成 `--export=ALL,ROPS_STEPS=dev,t0`：`--export` 用逗号分隔变量，`t0` 会被当成另一个变量名。
 
 作业超时或失败后直接重新提交即可：已经有 `report.json` 的步骤会跳过；没跑完的目录会改名为 `*.partial-<时间>` 保留，然后重跑。
 
 如果集群要求指定分区或 QOS（`sbatch` 报 `invalid partition` 或 `QOSMaxWallDurationPerJobLimit`），在命令里加上，例如 `sbatch -p <分区> -q <qos> ...`，或把 `-t` 改短。
+
+## 换更大的模型
+
+评测把 `--model` 原样传给 Ollama，所以任何 Ollama 模型都可以跑，不需要改 Java 或 Python 代码。分两步：
+
+```bash
+# 登录节点：下载权重并登记别名（生成参数与默认两个模型相同）
+bash scripts/resolveops/pace/pull-model.sh llama3.3:70b    # 约 43 GB，别名 resolveops-llama3.3:70b
+bash scripts/resolveops/pace/pull-model.sh qwen3:32b       # 约 20 GB，别名 resolveops-qwen3:32b
+
+# 提交：一个模型一个步骤，结果写入 eval/results/v2-llama3.3-70b-t0 等目录
+ROPS_STEPS=model:resolveops-qwen3:32b sbatch scripts/resolveops/pace/eval.sbatch
+ROPS_STEPS=model:resolveops-llama3.3:70b sbatch --mem=64G --gres=gpu:H100:1 scripts/resolveops/pace/eval.sbatch
+```
+
+这一步跑留出集 76 例，`baseline`、`validated`、`resolveops` 三组，温度 0，与 `qwen` 步骤的设置相同，结果可以直接并入 EVALUATION_V2.md 的汇总表。
+
+- **显存**：70B 的 4-bit 权重加 8K 上下文需要约 45–50 GB 显存，要用 80 GB 的 H100 或 A100。作业会先加载模型并检查是否全部在 GPU 上；放不下时立即退出，不会产生一批超时的失败记录。GPU 型号的写法因集群而异，用 `sinfo -o "%P %G"` 查看。
+- **内存和磁盘**：70B 建议 `--mem=64G`。权重放在 `~/scratch/resolveops-env/ollama-models`，下载前用 `pace-quota` 确认 scratch 空间。
+- **耗时**：5 次重复约 650 次模型调用（基线 380 次，ResolveOps 的订阅案例 270 次；API 案例在 ResolveOps 组不调用模型）。先用 `ROPS_TRIALS=1` 跑一遍估算单次耗时，结果写入带 `-n1` 后缀的目录，不影响正式运行；再决定完整的 5 次是否能在 `-t` 的时限内跑完。一个步骤超时后会从头重跑。
+- **选型**：`llama3.3:70b` 与 `qwen3:32b` 分别和已有的 Llama 3.2 3B、Qwen3 4B 同系列，对比时只有模型规模不同。
 
 ## 4. 取回结果
 
