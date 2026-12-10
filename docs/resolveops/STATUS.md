@@ -5,12 +5,12 @@ This file records checks, not planned capabilities.
 | Gate | Status | Evidence / next requirement |
 |---|---|---|
 | G0 | GREEN | Public fork and pinned base verified. Small commits pushed to `codex/resolveops`; draft [PR #1](https://github.com/aimee-RH/resolveops/pull/1) targets this fork's main. Existing Git credentials work; connector write is not needed. |
-| G1 | GREEN (local) | 56 engineering checks and four Python scorer checks pass. The five local investigation checks and the paired evaluation runner are opt-in. All nine Maven modules compile. The frontend passes strict TypeScript and production build. [Remote checks](https://github.com/aimee-RH/resolveops/pull/1/checks) |
+| G1 | GREEN (local) | 56 engineering checks and 15 Python scorer and dataset checks pass. The five local investigation checks and the paired evaluation runner are opt-in. All nine Maven modules compile. The frontend passes strict TypeScript and production build. [Remote checks](https://github.com/aimee-RH/resolveops/pull/1/checks) |
 | G2 | GREEN (read boundary) | Native PostgreSQL tests cover tenant grants, forged/revoked scope, request deduplication, immutable evidence, diagnosis citations and missing identity. HTTP checks supply the trusted upstream login context; full browser-to-SaToken login is not exercised. |
 | G3 | GREEN (local development probes) | Local Llama 3.2 3B calls the scoped tools. Real Nomic embeddings and pgvector retrieve indexed runbooks. The active, unavailable, unregistered and registered cases have recorded outcomes and manually checked fact citations. The backend selects the outcome and any suggestion. [Runbook setup and probes](RUNBOOKS.md) · [Raw records](evidence/investigation-v9.json) |
 | G4 | GREEN (local PostgreSQL and HTTP) | Immutable proposal, separate approver, expiry, scoped rechecks, one verified repair receipt and atomic audit. Eight tests cover HTTP permissions, stale and revoked approvals, concurrency, lost responses and rollback. [Repair setup and checks](REPAIR.md) |
 | G5 | GREEN (local PostgreSQL and model probes) | Read-only API authorization investigation reuses the workbench, runs and evidence. PostgreSQL tests cover tenant and resource scope, safe projection, and incomplete data. Three local model probes cover 401, 403 and an empty window. [API investigation checks](API_INVESTIGATION.md) |
-| G6 | GREEN (local diagnosis evaluation) | Frozen synthetic split with 12 held-out cases, two trials per case and two paired arms. Baseline passed 2/24, ResolveOps passed 24/24, and disallowed repair suggestions were 9 vs 0. [Method, raw records and limitations](EVALUATION.md) |
+| G6 | GREEN (local diagnosis evaluation) | v2: frozen, stratified synthetic split with 76 held-out cases (incl. prompt injection), five trials per case, four arms incl. two ablations, run on one H100. Llama 3.2 3B at temperature 0: baseline passed 63/380 (17%), ResolveOps 380/380; disallowed repair suggestions 162/380 (43%) vs 0/380. ResolveOps made 0 disallowed suggestions across 1,140 trials on Llama 3.2 3B and Qwen3 4B. [v2 method, results and limitations](EVALUATION_V2.md) · [v1](EVALUATION.md) |
 | G7 | PLANNED | Owner walkthrough, live workbench acceptance, user feedback and actual outcome metrics pending. |
 
 ## Verification commands
@@ -57,3 +57,7 @@ The API investigator reads safe evidence for the current integration. The backen
 ## Paired diagnosis evaluation (2026-11-17)
 
 The Python scorer and opt-in Java runner completed 48 diagnosis trials on frozen, synthetic PostgreSQL evidence using local Llama 3.2 3B whenever a model was needed. The checks cover outcomes, action policy, citation provenance and coverage. G7 full browser acceptance remains open. [Evaluation results](EVALUATION.md)
+
+## Stratified diagnosis evaluation v2 (2026-11-22)
+
+76 frozen synthetic held-out cases in 12 categories, including prompt injection and customer claims that contradict evidence, five trials per case, run on one PACE H100 with Ollama 0.40.13. Two ablations separate rules in the prompt from backend output validation. Llama 3.2 3B at temperature 0: ResolveOps passed 380/380 vs. 63/380 for the baseline; validation alone also blocked disallowed repairs but rejected 192/380 (51%) outputs. At temperature 0.7 ResolveOps passed 362/380 (pass^5 0.82); with Qwen3 4B it passed 298/380 (78%). Disallowed repair suggestions stayed at 0 in all three runs. Results cover the diagnosis stage on synthetic evidence only. [Method, raw records and limitations](EVALUATION_V2.md)
