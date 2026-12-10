@@ -128,6 +128,8 @@ for step in "${step_list[@]}"; do
     model:*)
           model="${step#model:}"
           name="$(printf '%s' "${model#resolveops-}" | tr -c 'A-Za-z0-9.' '-')-t0"
+          # A trial-count test run must not be mistaken for the finished five-trial run.
+          [[ "$trials" == 5 ]] || name="$name-n$trials"
           if [[ -f "eval/results/v2-$name/report.json" ]]; then echo "== $name: already done, skipping"; continue; fi
           warm_model "$model"
           run_step "$name" --split heldout --trials "$trials" --model "$model" \

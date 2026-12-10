@@ -65,7 +65,7 @@ ROPS_STEPS=model:resolveops-llama3.3:70b sbatch --mem=64G --gres=gpu:H100:1 scri
 
 - **显存**：70B 的 4-bit 权重加 8K 上下文需要约 45–50 GB 显存，要用 80 GB 的 H100 或 A100。作业会先加载模型并检查是否全部在 GPU 上；放不下时立即退出，不会产生一批超时的失败记录。GPU 型号的写法因集群而异，用 `sinfo -o "%P %G"` 查看。
 - **内存和磁盘**：70B 建议 `--mem=64G`。权重放在 `~/scratch/resolveops-env/ollama-models`，下载前用 `pace-quota` 确认 scratch 空间。
-- **耗时**：每步约 760 次模型调用。先用 `ROPS_TRIALS=1` 跑一遍估算单次耗时，再决定完整的 5 次是否能在 `-t` 的时限内跑完；一个步骤超时后会从头重跑。
+- **耗时**：5 次重复约 650 次模型调用（基线 380 次，ResolveOps 的订阅案例 270 次；API 案例在 ResolveOps 组不调用模型）。先用 `ROPS_TRIALS=1` 跑一遍估算单次耗时，结果写入带 `-n1` 后缀的目录，不影响正式运行；再决定完整的 5 次是否能在 `-t` 的时限内跑完。一个步骤超时后会从头重跑。
 - **选型**：`llama3.3:70b` 与 `qwen3:32b` 分别和已有的 Llama 3.2 3B、Qwen3 4B 同系列，对比时只有模型规模不同。
 
 ## 4. 取回结果
