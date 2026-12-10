@@ -4,8 +4,10 @@
 #
 #   sbatch scripts/resolveops/pace/eval.sbatch
 #
-# Options (environment variables, pass with sbatch --export=ALL,NAME=value):
+# Options (environment variables; set them in front of sbatch, which passes them on):
 #   ROPS_STEPS   comma list of dev,t0,t07,qwen   (default: all four, in that order)
+#                or model:<ollama alias> for a model added with pull-model.sh, for example
+#                ROPS_STEPS=model:resolveops-llama3.3:70b sbatch --mem=64G scripts/resolveops/pace/eval.sbatch
 #   ROPS_TRIALS  trials per held-out case        (default: 5)
 #
 # Each step writes eval/results/v2-<step>/. A step whose report.json exists is skipped,
@@ -91,6 +93,27 @@ run_step() {
   echo "== $name: finished in $(( (SECONDS - t0) / 60 )) min; report at $out/report.md"
 }
 
+# Load a model before its step and require that it fits on the GPU. A model that spills to CPU is
+# slow enough to hit the 120 s per-call timeout, which would be recorded as failed trials.
+warm_model() {
+  local model="$1"
+  echo "== loading $model (large weights can take several minutes)"
+  curl -sf --max-time 1800 http://127.0.0.1:11434/api/generate \
+    -d "{\"model\":\"$model\",\"prompt\":\"\",\"keep_alive\":\"60m\"}" >/dev/null \
+    || { echo "Could not load $model; is it registered? Run pull-model.sh on a login node." >&2; tail -20 "$work/ollama.log" >&2; exit 1; }
+  curl -sf http://127.0.0.1:11434/api/ps | python3 -c '
+import json, sys
+want = sys.argv[1]
+entry = next((m for m in json.load(sys.stdin)["models"] if m["name"] == want), None)
+if entry is None:
+    sys.exit(f"{want} is not loaded")
+size, vram = entry["size"], entry.get("size_vram", 0)
+print(f"{want}: {size / 2**30:.1f} GiB loaded, {vram / 2**30:.1f} GiB on GPU")
+if vram < size:
+    sys.exit("The model does not fit on this GPU. Resubmit on a larger one, for example --gres=gpu:H100:1.")
+' "$model"
+}
+
 IFS=',' read -r -a step_list <<<"$steps"
 for step in "${step_list[@]}"; do
   case "$step" in
@@ -101,6 +124,13 @@ for step in "${step_list[@]}"; do
     t07)  run_step llama-t07 --split heldout --trials "$trials" --temperature 0.7 \
             --arms baseline,validated,resolveops ;;
     qwen) run_step qwen-t0 --split heldout --trials "$trials" --model resolveops-qwen3:4b \
+            --arms baseline,validated,resolveops ;;
+    model:*)
+          model="${step#model:}"
+          name="$(printf '%s' "${model#resolveops-}" | tr -c 'A-Za-z0-9.' '-')-t0"
+          if [[ -f "eval/results/v2-$name/report.json" ]]; then echo "== $name: already done, skipping"; continue; fi
+          warm_model "$model"
+          run_step "$name" --split heldout --trials "$trials" --model "$model" \
             --arms baseline,validated,resolveops ;;
     *) echo "Unknown step: $step" >&2; exit 2 ;;
   esac
